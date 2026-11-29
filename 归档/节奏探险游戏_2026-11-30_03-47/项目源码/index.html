@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>节奏方格探险 · 框架 Demo</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">♪</div>
+        <div>
+          <h1>节奏方格探险</h1>
+          <p>16×16 格子 · 每拍一步 · 第 1/3 拍行动</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <label class="level-pick">关卡 <select id="levelSelect" title="选择在地图编辑器里保存的关卡"></select></label>
+        <button id="btnLoadLevels" class="btn" title="读取 levels 文件夹里的所有关卡 JSON，点选一个加载">加载关卡 JSON</button>
+        <button id="btnStart" class="btn btn-primary">开始游戏</button>
+        <button id="btnPause" class="btn" disabled>暂停</button>
+        <button id="btnRestart" class="btn" disabled>重新开始</button>
+        <div class="tune-wrap" id="tuneWrap">
+          <button id="btnTuneMenu" class="btn tune-trigger" aria-expanded="false">调参窗口 <span class="caret">▾</span></button>
+          <div class="tune-pop hidden" id="tuneMenu">
+            <button id="btnJumpTune" class="tune-item"><b>跳跃曲线</b><small>跃动高度 / 速度 / Q弹</small></button>
+            <button id="btnViewTune" class="tune-item"><b>视角调整</b><small>俯视 / 透视 / 纸片人</small></button>
+          </div>
+        </div>
+        <a class="btn" href="map-editor.html" target="_blank">地图编辑器</a>
+        <a class="btn" href="config-editor.html" target="_blank">配置编辑器</a>
+      </div>
+    </header>
+
+    <div class="notice" id="prestartNotice">
+      <span>开始前可先在下方「高级设置」里调整 BPM、判定窗口、键位、生命、体力等参数。</span>
+      <button id="btnSettings" class="btn btn-sm">打开高级设置</button>
+    </div>
+
+    <!-- 角色选择窗口：A 可用，B/C 预留 -->
+    <section class="panel character-panel">
+      <div class="panel-head">
+        <h2>角色选择</h2>
+        <span class="hint">B / C 角色逻辑待补充，窗口已预留</span>
+      </div>
+      <div class="char-list" id="charList">
+        <button class="char-card active" data-char="A">
+          <span class="char-avatar">A</span>
+          <span class="char-meta"><strong>角色 A</strong><small>第 1/3 拍移动 1 格 · 耗 1 体力</small></span>
+          <span class="char-tag">已启用</span>
+        </button>
+        <button class="char-card locked" data-char="B">
+          <span class="char-avatar">B</span>
+          <span class="char-meta"><strong>角色 B</strong><small>操作方式待定义</small></span>
+          <span class="char-tag">预留</span>
+        </button>
+        <button class="char-card locked" data-char="C">
+          <span class="char-avatar">C</span>
+          <span class="char-meta"><strong>角色 C</strong><small>操作方式待定义</small></span>
+          <span class="char-tag">预留</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 音轨：判定线固定在左侧，节拍块从右往左流过 -->
+    <section class="panel track-panel">
+      <div class="panel-head">
+        <h2>音轨 / 判定线</h2>
+        <div class="track-status">
+          <span id="barInfo" class="pill">第 — 小节 · 第 — 拍</span>
+          <span id="judgeWindowLabel" class="pill pill-soft">判定 ±150ms</span>
+          <span id="leadLabel" class="pill pill-soft">提前 ≈ 5.2 拍</span>
+        </div>
+      </div>
+      <canvas id="trackCanvas" width="1520" height="224" aria-label="节奏音轨"></canvas>
+      <div class="track-legend">
+        <span><i class="dot dot-blue"></i>可操作拍（1 / 3）</span>
+        <span><i class="dot dot-gray"></i>不可操作拍（2 / 4）</span>
+        <span><i class="dot dot-amber"></i>预备拍</span>
+        <span class="legend-note">节拍块经过竖线时按键</span>
+      </div>
+    </section>
+
+    <div class="main-grid">
+      <!-- 地图 -->
+      <section class="panel map-panel">
+        <div class="panel-head">
+          <h2>地图 · 16 × 16</h2>
+          <span class="hint">外轮廓加粗描边 · 美术资产可替换</span>
+        </div>
+        <div class="map-wrap">
+          <canvas id="mapCanvas" width="1120" height="1120" aria-label="游戏地图"></canvas>
+        </div>
+      </section>
+
+      <!-- 侧栏 -->
+      <aside class="side">
+        <section class="panel">
+          <div class="panel-head"><h2>状态</h2></div>
+          <div class="stat-row">
+            <span>生命</span>
+            <strong id="lifeText">5 / 5</strong>
+          </div>
+          <div class="life-pips" id="lifePips"></div>
+          <div class="stat-row">
+            <span>体力</span>
+            <strong id="staminaText">2 / 10</strong>
+          </div>
+          <div class="stamina-pips" id="staminaPips"></div>
+          <div class="stat-row">
+            <span>位置</span><strong id="posText">(0, 0)</strong>
+          </div>
+          <div class="stat-row">
+            <span>目标</span><strong>抵达绿色终点格</strong>
+          </div>
+          <div class="stat-row">
+            <span>最近判定</span><strong id="lastJudge">—</strong>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>操作提示</h2></div>
+          <ul class="tips">
+            <li><b>第 1 / 3 拍</b>：按方向键移动 <b>1 格</b>，消耗 1 体力</li>
+            <li><b>第 2 / 4 拍</b>：按键无效；不按键则原地待命</li>
+            <li><b>体力回复</b>：每小节第 2、4 拍各回复 1 点，合计每小节 2 点（上限 10）</li>
+            <li><b>攻击行为</b>：防守方为<b>角色</b>时不扣体力，攻击方体力全额直接扣<b>生命</b>（初始 5）；生命归零 → 倒地动画后游戏结束</li>
+            <li><b>攻击行为</b>：防守方为其它对象时体力相减，体力扣到 0 挂后台状态「体力归零」，按类型结算：</li>
+            <li>　└ <b>土块</b>消失并恢复通行；<b>敌人</b>被消灭；<b>宝箱</b>不消失，改为「打开」并出现奖励占位</li>
+            <li><b>主角主动攻击</b>：前方是敌人 / 土块 / 宝箱时原地攻击，消耗与击破目标实际所需等量的体力</li>
+            <li><b>敌人主动攻击</b>：每小节第 2、4 拍各走 1 格，撞向主角时改为攻击（体力 5 打角色 → 生命 −5，体力不变）</li>
+            <li><b>障碍</b>：深灰色、不可破坏、不可通行；方向键或 WASD 均可（键位可改）</li>
+          </ul>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>事件</h2></div>
+          <div class="log" id="eventLog"><div class="log-item muted">等待开始…</div></div>
+        </section>
+      </aside>
+    </div>
+
+    <!-- 高级设置：可调变量集中在这里，与 config.js 同步 -->
+    <details class="panel settings" id="settingsPanel">
+      <summary>高级设置（运行时可调参数）</summary>
+      <div class="settings-body">
+        <div class="settings-grid">
+          <label>BPM <input id="setBpm" type="number" min="40" max="240" step="1" value="110" /></label>
+          <label>判定窗口 ms <input id="setWindow" type="number" min="30" max="400" step="10" value="150" /></label>
+          <label>PERFECT ms <input id="setPerfect" type="number" min="10" max="200" step="10" value="50" /></label>
+          <label>每次移动格数 <input id="setMoveCells" type="number" min="1" max="6" step="1" value="1" /></label>
+          <label>生命初始值 <input id="setLife" type="number" min="1" max="99" step="1" value="5" /></label>
+          <label>生命上限 <input id="setMaxLife" type="number" min="1" max="99" step="1" value="5" /></label>
+          <label>体力上限 <input id="setMaxStamina" type="number" min="1" max="30" step="1" value="10" /></label>
+          <label>第1拍回复 <input id="setGain1" type="number" min="0" max="10" step="1" value="0" /></label>
+          <label>第2拍回复 <input id="setGain2" type="number" min="0" max="10" step="1" value="1" /></label>
+          <label>第3拍回复 <input id="setGain3" type="number" min="0" max="10" step="1" value="0" /></label>
+          <label>第4拍回复 <input id="setGain4" type="number" min="0" max="10" step="1" value="1" /></label>
+          <label>预备小节数 <input id="setCountIn" type="number" min="0" max="4" step="1" value="1" /></label>
+          <label>音量 <input id="setVolume" type="number" min="0" max="1" step="0.05" value="0.55" /></label>
+          <label>踩镲拍（0基，逗号分隔） <input id="setHihatBeats" type="text" value="1, 3" /></label>
+          <label>土块血量下限 <input id="setHpMin" type="number" min="1" max="20" step="1" value="1" /></label>
+          <label>土块血量上限 <input id="setHpMax" type="number" min="1" max="20" step="1" value="5" /></label>
+          <label>宝箱血量下限 <input id="setChestHpMin" type="number" min="1" max="20" step="1" value="1" /></label>
+          <label>宝箱血量上限 <input id="setChestHpMax" type="number" min="1" max="20" step="1" value="5" /></label>
+          <label>敌人体力 <input id="setEnemyHp" type="number" min="1" max="20" step="1" value="3" /></label>
+        </div>
+        <label class="checkline"><input id="setEnemyStatic" type="checkbox" /> 敌人静止不动（默认关闭，敌人按第 2、4 拍移动）</label>
+        <div class="key-grid">
+          <label>上 <input id="keyUp" type="text" value="ArrowUp, KeyW" /></label>
+          <label>下 <input id="keyDown" type="text" value="ArrowDown, KeyS" /></label>
+          <label>左 <input id="keyLeft" type="text" value="ArrowLeft, KeyA" /></label>
+          <label>右 <input id="keyRight" type="text" value="ArrowRight, KeyD" /></label>
+        </div>
+        <p class="hint">键位填写 <code>KeyboardEvent.code</code>，多个用逗号分隔。完整参数（地图、墙体、敌人、美术资产路径等）见 <code>config.js</code>。</p>
+        <div class="settings-actions">
+          <button id="btnApply" class="btn btn-primary">应用设置</button>
+          <button id="btnDefaults" class="btn">恢复默认参数</button>
+        </div>
+      </div>
+    </details>
+  </main>
+
+  <!-- 结束遮罩：初始隐藏，开始前页面与设置面板可正常操作 -->
+  <div class="overlay hidden" id="overlay">
+    <div class="overlay-card">
+      <div class="overlay-icon">♪</div>
+      <h2 id="overlayTitle">准备开始</h2>
+      <p id="overlayText">
+        全局节奏默认 110 BPM（高级设置中可改），每小节 4 拍。第 1、3 拍按方向键移动 1 格并消耗 1 点体力，
+        第 2、4 拍各回复 1 点体力。前方有敌人、土块或宝箱时触发「攻击行为」：体力互扣，体力归零后按对象结算；
+        敌人撞向你时伤害直接扣生命（角色体力不变），生命归零则倒地后游戏结束。
+      </p>
+      <div class="overlay-actions">
+        <button id="overlayBtn" class="btn btn-primary btn-lg">开始游戏</button>
+        <button id="overlaySettingsBtn" class="btn btn-lg">调整设置</button>
+      </div>
+      <p class="overlay-foot">浏览器需要一次点击才能启用声音</p>
+    </div>
+  </div>
+
+  <!-- 跳跃曲线可视化调参窗口 -->
+  <div class="jump-modal hidden" id="jumpModal">
+    <div class="jump-card">
+      <div class="panel-head">
+        <h2>跳跃曲线调整</h2>
+        <button id="jumpClose" class="btn btn-sm">关闭 ×</button>
+      </div>
+      <p class="hint">直接拖动曲线上的橙色控制点：横向改「最高点时机」，纵向改「跳跃高度」。蓝线是水平移动缓动。</p>
+      <canvas id="jumpCurveCanvas" width="1120" height="440" aria-label="跳跃曲线编辑"></canvas>
+      <div class="jump-controls">
+        <label>显示速度 <input id="jumpDuration" type="range" min="80" max="900" step="10" /><span id="jumpDurationVal"></span> ms</label>
+        <label>最高点 <input id="jumpHeight" type="range" min="1" max="24" step="0.5" /><span id="jumpHeightVal"></span> px</label>
+        <label>峰值时机 <input id="jumpPeak" type="range" min="0.15" max="0.85" step="0.01" /><span id="jumpPeakVal"></span></label>
+        <label>Q弹幅度 <input id="jumpSquash" type="range" min="0" max="0.5" step="0.01" /><span id="jumpSquashVal"></span></label>
+        <label>水平缓动
+          <select id="jumpEase">
+            <option value="out">out · 先快后慢</option>
+            <option value="linear">linear · 匀速</option>
+            <option value="inout">inout · 两端慢</option>
+            <option value="in">in · 先慢后快</option>
+          </select>
+        </label>
+        <label class="checkline"><input id="jumpEnabled" type="checkbox" /> 启用跳跃动画（关闭则瞬移）</label>
+      </div>
+      <div class="jump-actions">
+        <button id="jumpPreview" class="btn btn-primary">播放预览</button>
+        <button id="jumpApply" class="btn btn-primary">应用到游戏</button>
+        <button id="jumpReset" class="btn">重置曲线</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 视角调整可视化窗口 -->
+  <div class="view-modal hidden" id="viewModal">
+    <div class="jump-card view-card">
+      <div class="panel-head">
+        <h2>视角调整 · 透视与纸片人</h2>
+        <button id="viewClose" class="btn btn-sm">关闭 ×</button>
+      </div>
+      <p class="hint">上方是远端、下方是近端。拖橙色点改「远端宽度」，拖蓝色点改「透视曲线」；觉得棋盘过高可用「棋盘整体高度」压扁；角色和敌人会像纸片人一样立在格子上。</p>
+      <canvas id="viewCanvas" width="1120" height="520" aria-label="透视视角编辑"></canvas>
+      <div class="jump-controls view-controls">
+        <label>远端宽度 <input id="viewFar" type="range" min="0.35" max="1.1" step="0.01" /><span id="viewFarVal"></span></label>
+        <label>透视曲线 <input id="viewCurve" type="range" min="0.3" max="3" step="0.05" /><span id="viewCurveVal"></span></label>
+        <label>近端基准 <input id="viewNear" type="range" min="0.8" max="1.3" step="0.01" /><span id="viewNearVal"></span></label>
+        <label>棋盘整体高度 <input id="viewHeight" type="range" min="0.5" max="1.4" step="0.01" /><span id="viewHeightVal"></span></label>
+        <label>纸片人高度 <input id="viewBillboard" type="range" min="0.5" max="1.8" step="0.05" /><span id="viewBillboardVal"></span></label>
+        <label>方块厚度 <input id="viewBlock" type="range" min="0" max="18" step="1" /><span id="viewBlockVal"></span> px</label>
+        <label class="checkline"><input id="viewEnabled" type="checkbox" /> 启用透视视角（关闭 = 纯俯视）</label>
+      </div>
+      <div class="jump-actions">
+        <button id="viewPreview" class="btn btn-primary">播放预览</button>
+        <button id="viewApply" class="btn btn-primary">应用到游戏</button>
+        <button id="viewReset" class="btn">重置视角</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 加载关卡 JSON：列出 levels 文件夹里的所有关卡，点选一个加载 -->
+  <div class="jump-modal hidden" id="levelLoadModal">
+    <div class="jump-card level-load-card">
+      <div class="panel-head">
+        <h2>加载关卡 · levels 文件夹</h2>
+        <button id="levelLoadClose" class="btn btn-sm">关闭 ×</button>
+      </div>
+      <p class="hint" id="levelLoadTip">正在读取 levels 文件夹中的关卡列表…</p>
+      <div class="level-file-list" id="levelFileList"></div>
+      <div class="level-load-actions">
+        <button id="levelLoadRefresh" class="btn btn-sm">重新读取</button>
+        <button id="levelOpenFolder" class="btn btn-sm">打开 levels 文件夹</button>
+      </div>
+      <p class="level-load-note" id="levelLoadNote"></p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="config.js"></script>
+  <script src="levels.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

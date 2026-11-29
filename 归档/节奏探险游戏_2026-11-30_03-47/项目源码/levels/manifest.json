@@ -1,0 +1,8 @@
+{
+  "format": "rhythm-level-manifest",
+  "version": 1,
+  "note": "列出本文件夹里要加载的关卡 JSON 文件名。游戏顶部「加载关卡 JSON」按钮会按此清单自动读取；直接双击 index.html 打开时浏览器禁止 fetch 本地文件，会退化为文件夹选择器。",
+  "levels": [
+    "示例关卡.json"
+  ]
+}

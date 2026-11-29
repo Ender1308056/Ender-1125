@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>地图编辑器 · 节奏方格探险</title>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --card: #ffffff;
+    --ink: #0f172a;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --accent: #2563eb;
+    --accent-soft: #dbeafe;
+    --ok: #059669;
+    --bad: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 60px; }
+  .top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap; margin-bottom: 16px;
+  }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0; }
+  .top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, .btn {
+    border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    padding: 8px 14px; border-radius: 8px; font-size: 13px; cursor: pointer;
+    font-family: inherit; transition: .15s;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #1d4ed8; color: #fff; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  a.btn { text-decoration: none; display: inline-block; }
+  .status {
+    padding: 10px 14px; border-radius: 10px; font-size: 13px; margin-bottom: 14px;
+    background: var(--accent-soft); color: #1e40af; border: 1px solid #bfdbfe;
+  }
+  .status.ok { background: #d1fae5; color: #065f46; border-color: #a7f3d0; }
+  .status.warn { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  .canvas-wrap { display: flex; justify-content: center; align-items: flex-start; overflow: auto; }
+  #mapCanvas {
+    display: block; max-width: 100%; height: auto;
+    border: 2px solid #0f172a; border-radius: 4px; background: #fff;
+    cursor: crosshair; touch-action: none; image-rendering: auto;
+  }
+  .hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+  .level-row {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 9px 11px; margin-bottom: 14px; border-radius: 9px;
+    background: #fffbeb; border: 1px solid #fde68a;
+  }
+  .level-row label { font-size: 13px; color: #92400e; display: flex; align-items: center; gap: 6px; font-weight: 700; }
+  .level-row input {
+    width: 64px; padding: 5px 8px; border: 1px solid #fcd34d; border-radius: 7px;
+    font-family: inherit; font-size: 15px; color: #92400e; background: #fff; text-align: center;
+  }
+  .level-row input:focus { outline: 2px solid #fde68a; border-color: #f59e0b; }
+  .level-row .level-hint { font-size: 11px; color: #b45309; }
+  .level-row select option { color: var(--ink); }
+  .sizes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+  .sizes label { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+  .sizes input {
+    width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px;
+    font-family: inherit; font-size: 14px; color: var(--ink); background: #fff;
+  }
+  .sizes input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  .tools { display: flex; flex-direction: column; gap: 7px; }
+  .tool {
+    display: flex; align-items: center; gap: 10px; text-align: left;
+    padding: 9px 11px; border-radius: 9px; border: 1px solid var(--line);
+    background: #fbfcfe;
+  }
+  .tool .swatch {
+    width: 22px; height: 22px; flex: 0 0 22px; border-radius: 6px;
+    border: 1px solid rgba(15,23,42,.2); display: grid; place-items: center;
+    color: #fff; font-size: 11px; font-weight: 800;
+  }
+  .tool .meta { display: flex; flex-direction: column; line-height: 1.3; }
+  .tool .meta b { font-size: 13px; }
+  .tool .meta small { font-size: 11px; color: var(--muted); }
+  .tool.active { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .tool.active .meta b { color: #1d4ed8; }
+  .tool-clear { border-color: #fecaca; background: #fff7f7; }
+  .tool-clear .swatch { background: #fff; color: var(--bad); border-color: #fca5a5; font-size: 16px; }
+  .tool-clear.active { border-color: var(--bad); background: #fee2e2; box-shadow: 0 0 0 1px var(--bad) inset; }
+  .tool-clear.active .meta b { color: #b91c1c; }
+  .counts { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--muted); }
+  .counts div { display: flex; justify-content: space-between; padding: 2px 0; }
+  .counts b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .side-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
+  .side-actions button { padding: 6px 10px; font-size: 12px; }
+  .err { color: var(--bad); font-size: 12px; margin-top: 10px; min-height: 16px; }
+  .foot { margin-top: 18px; padding: 14px; background: #fff; border: 1px dashed var(--line); border-radius: 10px; font-size: 12px; color: var(--muted); }
+  code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .save-state { font-size: 12px; color: var(--ok); font-weight: 700; white-space: nowrap; }
+  .save-state.bad { color: var(--bad); }
+  .modal-mask {
+    position: fixed; inset: 0; z-index: 50; display: none;
+    align-items: center; justify-content: center; padding: 20px;
+    background: rgba(15, 23, 42, .55);
+  }
+  .modal-mask.show { display: flex; }
+  .modal {
+    width: min(700px, 100%); max-height: 90vh; overflow: auto;
+    background: #fff; border-radius: 14px; padding: 20px 22px;
+    box-shadow: 0 20px 60px rgba(15, 23, 42, .3);
+  }
+  .modal h2 { margin: 0 0 10px; font-size: 17px; }
+  .modal p { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+  .modal textarea {
+    width: 100%; height: 260px; resize: vertical; padding: 10px;
+    border: 1px solid var(--line); border-radius: 8px; font-family: Consolas, monospace;
+    font-size: 12px; color: var(--ink); background: #f8fafc;
+  }
+  .modal-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; justify-content: flex-end; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>地图编辑器 <span id="saveState" class="save-state">已自动保存</span></h1>
+      <p class="sub">制作不同关卡：改横竖格数 → 右侧选模块 → 点地图摆放；鼠标右键（或选中「清除」后左键）点已放置模块即可删除。每次编辑都会自动保存到浏览器本地关卡库。</p>
+    </div>
+    <div class="top-actions">
+      <a class="btn" href="index.html" target="_blank">打开游戏</a>
+      <button id="btnPick">打开 config.js</button>
+      <button id="btnExport">导出关卡 JSON</button>
+      <button id="btnBackupLib" title="把全部关卡导出为一个文件，永久备份">备份关卡库</button>
+      <button id="btnRestoreLib" title="从备份文件恢复全部关卡">恢复关卡库</button>
+      <button id="btnReset">恢复当前值</button>
+      <button id="btnSave" class="primary">保存到 config.js</button>
+      <button id="btnUndo" title="撤回上一步地图编辑（最多 100 步，快捷键 Ctrl+Z）" disabled>↶ 撤回</button>
+      <button id="btnAddLevel" class="primary" title="新增一个空白关卡" style="min-width:36px;padding:7px 11px;font-size:18px;line-height:1">+</button>
+    </div>
+  </div>
+
+  <div class="status" id="status">正在读取当前配置…</div>
+
+  <div class="layout">
+    <section class="card">
+      <h2>关卡画布 <span id="sizeLabel" style="float:right;font-weight:400;color:var(--muted)"></span></h2>
+      <div class="canvas-wrap"><canvas id="mapCanvas"></canvas></div>
+      <p class="hint">左键按住拖动可连续摆放；右键按住拖动可连续清除。起点与终点始终存在，可用专属工具移动它们。</p>
+    </section>
+
+    <aside>
+      <section class="card">
+        <h2>当前关卡</h2>
+        <div class="level-row">
+          <label>关卡名称 <input id="levelNameInput" type="text" maxlength="30" placeholder="如: 第1关·森林" style="width:130px;text-align:left" /></label>
+        </div>
+        <div class="level-row" style="background:#eff6ff;border-color:#bfdbfe">
+          <label style="color:#1e40af">选择关卡</label>
+          <select id="levelSelect" style="flex:1;min-width:0;padding:5px 8px;border:1px solid #bfdbfe;border-radius:7px;font-family:inherit;font-size:13px;background:#fff;color:#1e40af"></select>
+          <button id="btnDeleteLevel" class="btn-sm" title="删除当前关卡" style="padding:4px 9px;font-size:12px">删除</button>
+        </div>
+        <div class="side-actions" style="margin-top:0">
+          <button id="btnSaveLevel" class="primary">保存当前关卡</button>
+        </div>
+        <h2>地图尺寸</h2>
+        <div class="sizes">
+          <label>横向方格数（列）<input id="colsInput" type="number" min="4" max="40" step="1" /></label>
+          <label>竖向方格数（行）<input id="rowsInput" type="number" min="4" max="40" step="1" /></label>
+        </div>
+        <h2>模块 / 工具</h2>
+        <div class="tools" id="tools">
+          <button class="tool tool-clear" data-tool="clear">
+            <span class="swatch">×</span>
+            <span class="meta"><b>清除</b><small>点已放置的模块删除（置顶）</small></span>
+          </button>
+          <button class="tool active" data-tool="wall">
+            <span class="swatch" style="background:#475569">障</span>
+            <span class="meta"><b>障碍</b><small>深灰 · 不可破坏、不可通行</small></span>
+          </button>
+          <button class="tool" data-tool="breakable">
+            <span class="swatch" style="background:#b45309">土</span>
+            <span class="meta"><b>土块</b><small>棕色 · 可破坏、带血量</small></span>
+          </button>
+          <button class="tool" data-tool="chest">
+            <span class="swatch" style="background:#f59e0b">宝</span>
+            <span class="meta"><b>宝箱</b><small>金色 · 破坏后出现奖励</small></span>
+          </button>
+          <button class="tool" data-tool="enemy">
+            <span class="swatch" style="background:#dc2626">敌</span>
+            <span class="meta"><b>敌人</b><small>红色 · 按节奏追击主角</small></span>
+          </button>
+          <button class="tool" data-tool="start">
+            <span class="swatch" style="background:#2563eb">起</span>
+            <span class="meta"><b>起点</b><small>移动角色出生格</small></span>
+          </button>
+          <button class="tool" data-tool="exit">
+            <span class="swatch" style="background:#16a34a">终</span>
+            <span class="meta"><b>终点</b><small>移动通关格</small></span>
+          </button>
+        </div>
+        <div class="side-actions">
+          <button id="btnClearAll">清空模块</button>
+          <button id="btnFillBorder">四边围墙</button>
+        </div>
+        <div class="counts" id="counts"></div>
+        <div class="err" id="err"></div>
+      </section>
+    </aside>
+  </div>
+
+  <input type="file" id="libFileInput" accept="application/json,.json" style="display:none" />
+
+  <div class="modal-mask" id="exportMask">
+    <div class="modal">
+      <h2>导出关卡 JSON</h2>
+      <p>关卡数据已生成。可直接复制文本保存，或下载为 .json 文件；若浏览器禁止自动下载，复制即可离线备份。</p>
+      <textarea id="exportText" readonly spellcheck="false"></textarea>
+      <div class="modal-actions">
+        <button id="btnCopyJson">复制 JSON</button>
+        <button id="btnDownloadJson" class="primary">下载 .json 文件</button>
+        <button id="btnCloseExport">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    说明：关卡按「名称」保存在关卡库，每次编辑都会自动保存；「保存当前关卡」可手动确认写入，保存后游戏中即可在「选择关卡」里找到。
+    <b>预览面板限制提示：</b>预览窗口会禁用浏览器常规存储，此时会自动改用页面内存储（标题显示「已保存（预览模式）」），
+    切换标签或刷新通常仍可恢复；但关闭窗口后可能丢失，重要关卡请用「备份关卡库」和「恢复关卡库」导出/导入文件长期保存。
+    直接用浏览器打开本文件或用本地服务器访问时，存储不受限制。
+    顶部「+」新增空白关卡，「删除」移除当前关卡。「保存到 config.js」把当前关卡的 <code>cols / rows / walls / breakableCells / chestCells / exitCell</code>、
+    <code>enemy.spawnCells</code> 与 <code>player.startCell</code> 写回配置文件作为默认关卡，并尽量保留注释；不支持直接写文件时会下载 <code>config.js</code> 供替换。土块 / 宝箱的血量仍由配置里的血量范围随机决定。
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="levels.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const CELL = 32;
+  const TOOL_LABEL = { clear: '清除', wall: '障碍', breakable: '土块', chest: '宝箱', enemy: '敌人', start: '起点', exit: '终点' };
+  const cfg = window.GAME_CONFIG || {};
+
+  const LIB = window.LEVEL_LIB;
+  const initial = {
+    cols: cfg.map ? cfg.map.cols : 16,
+    rows: cfg.map ? cfg.map.rows : 16,
+    walls: cloneCells(cfg.map && cfg.map.walls),
+    breakables: cloneCells(cfg.map && cfg.map.breakableCells),
+    chests: cloneCells(cfg.map && cfg.map.chestCells),
+    enemies: cloneCells(cfg.enemy && cfg.enemy.spawnCells),
+    start: clonePair(cfg.player && cfg.player.startCell, [0, 0]),
+    exit: clonePair(cfg.map && cfg.map.exitCell, [15, 15])
+  };
+
+  // 首次使用：把 config.js 当前地图作为第一个关卡存入关卡库
+  let lib = LIB.load();
+  if (!lib.levels.length) {
+    const first = LIB.fromConfig(cfg, '默认关卡');
+    lib = { levels: [first], activeId: first.id };
+    LIB.save(lib);
+  }
+  if (!lib.levels.some((l) => l.id === lib.activeId)) lib.activeId = lib.levels[0].id;
+
+  const activeLevel = lib.levels.find((l) => l.id === lib.activeId);
+  const state = Object.assign({}, initial, {
+    levelId: activeLevel.id,
+    levelName: activeLevel.name,
+    cols: activeLevel.cols, rows: activeLevel.rows,
+    walls: cloneCells(activeLevel.walls), breakables: cloneCells(activeLevel.breakableCells),
+    chests: cloneCells(activeLevel.chestCells), enemies: cloneCells(activeLevel.enemySpawnCells),
+    start: clonePair(activeLevel.startCell, [0, 0]), exit: clonePair(activeLevel.exitCell, [15, 15]),
+    tool: 'wall'
+  });
+
+  function levelToSave() {
+    return {
+      id: state.levelId, name: state.levelName,
+      cols: state.cols, rows: state.rows,
+      walls: sortCells(state.walls), breakableCells: sortCells(state.breakables),
+      chestCells: sortCells(state.chests), enemySpawnCells: sortCells(state.enemies),
+      startCell: state.start.slice(), exitCell: state.exit.slice()
+    };
+  }
+  function updateSaveState(ok) {
+    const el = $('saveState');
+    if (!el) return;
+    const mode = LIB.storageMode ? LIB.storageMode() : 'local';
+    if (!ok) {
+      el.textContent = '保存失败 · 请用「备份关卡库」';
+      el.classList.add('bad');
+    } else if (mode === 'name') {
+      el.textContent = '已保存（预览模式）';
+      el.classList.remove('bad');
+    } else {
+      el.textContent = '已自动保存';
+      el.classList.remove('bad');
+    }
+  }
+  function persistLevel(silent) {
+    LIB.upsert(levelToSave());
+    const ok = LIB.setActiveId(state.levelId) && LIB.saveSucceeded();
+    updateSaveState(ok);
+    if (!silent) {
+      const mode = LIB.storageMode ? LIB.storageMode() : 'local';
+      if (ok && mode === 'name') {
+        setStatus('关卡「' + state.levelName + '」已保存到当前页面（预览模式）。预览环境限制存储，建议点「备份关卡库」导出文件长期保存。', 'warn');
+      } else if (ok) {
+        setStatus('关卡「' + state.levelName + '」已保存到本地关卡库，游戏里即可选择。', 'ok');
+      } else {
+        setStatus('关卡未能保存到浏览器。请用「备份关卡库」导出文件保存，或改用本地服务器打开页面。', 'warn');
+      }
+    }
+    return ok;
+  }
+  // 每次编辑都自动落盘：切到别的窗口导致页面重载也不会丢失编辑
+  let autosaveTimer = null;
+  function flushAutosave() {
+    if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
+    persistLevel(true);
+  }
+  function scheduleAutosave() {
+    if (autosaveTimer) clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(flushAutosave, 120);
+  }
+  function snapshot() {
+    return {
+      levelId: state.levelId, levelName: state.levelName,
+      cols: state.cols, rows: state.rows,
+      walls: sortCells(state.walls), breakables: sortCells(state.breakables),
+      chests: sortCells(state.chests), enemies: sortCells(state.enemies),
+      start: state.start.slice(), exit: state.exit.slice()
+    };
+  }
+  function applySnapshot(data) {
+    if (!data) return;
+    if (data.levelId) state.levelId = data.levelId;
+    if (data.levelName) state.levelName = data.levelName;
+    state.cols = Math.max(4, Math.min(40, Math.round(data.cols) || 16));
+    state.rows = Math.max(4, Math.min(40, Math.round(data.rows) || 16));
+    state.walls = cloneCells(data.walls); state.breakables = cloneCells(data.breakables);
+    state.chests = cloneCells(data.chests); state.enemies = cloneCells(data.enemies);
+    state.start = clonePair(data.start, [0, 0]);
+    state.exit = clonePair(data.exit, [state.cols - 1, state.rows - 1]);
+    hover = null;
+  }
+  function switchLevel(id) {
+    if (id === state.levelId) { syncUI(); return; }
+    const target = LIB.get(id);
+    if (!target) { setStatus('找不到该关卡，可能已被删除。', 'warn'); syncUI(); return; }
+    recordHistory();
+    persistLevel(true);                 // 先保存当前关卡现场
+    applySnapshot({
+      levelId: target.id, levelName: target.name,
+      cols: target.cols, rows: target.rows,
+      walls: target.walls, breakables: target.breakableCells,
+      chests: target.chestCells, enemies: target.enemySpawnCells,
+      start: target.startCell, exit: target.exitCell
+    });
+    LIB.setActiveId(state.levelId);
+    $('err').textContent = '';
+    syncUI(); draw();
+    flushAutosave();
+    setStatus('已切换到关卡「' + state.levelName + '」。', 'ok');
+  }
+  function addLevel() {
+    recordHistory();
+    persistLevel(true);
+    const libNow = LIB.load();
+    const n = libNow.levels.length + 1;
+    const fresh = LIB.blank('新关卡 ' + n, state.cols, state.rows);
+    LIB.upsert(fresh);
+    LIB.setActiveId(fresh.id);
+    applySnapshot({
+      levelId: fresh.id, levelName: fresh.name,
+      cols: fresh.cols, rows: fresh.rows,
+      walls: fresh.walls, breakables: fresh.breakableCells,
+      chests: fresh.chestCells, enemies: fresh.enemySpawnCells,
+      start: fresh.startCell, exit: fresh.exitCell
+    });
+    $('err').textContent = '';
+    syncUI(); draw();
+    flushAutosave();
+    setStatus('已新增空白关卡「' + fresh.name + '」，改好名字后点「保存当前关卡」。', 'ok');
+  }
+
+  // 撤回历史：最多 100 步，覆盖摆放 / 清除 / 改尺寸 / 清空 / 围墙 / 恢复 / 切关卡
+  const HISTORY_MAX = 100;
+  const history = [];
+  function recordHistory() {
+    history.push(snapshot());
+    if (history.length > HISTORY_MAX) history.shift();
+    updateUndoUI();
+  }
+  function updateUndoUI() {
+    const btn = $('btnUndo');
+    btn.disabled = history.length === 0;
+    btn.textContent = '↶ 撤回' + (history.length ? ' (' + history.length + ')' : '');
+  }
+  function undo() {
+    if (!history.length) return;
+    persistLevel(true);                                  // 先存住当前关卡现场
+    const snap = history.pop();
+    applySnapshot(snap);
+    LIB.setActiveId(state.levelId);
+    persistLevel(true);                                  // 撤回后的状态也写回关卡库
+    $('err').textContent = '';
+    syncUI(); draw(); updateUndoUI();
+    flushAutosave();
+    setStatus('已撤回一步：关卡「' + state.levelName + '」（剩余 ' + history.length + ' 步可撤回）。', 'ok');
+  }
+
+  let sourceText = null;
+  let fileHandle = null;
+  let painting = false;
+  let paintingTool = null;   // 本次拖动实际使用的工具（右键 = 清除）
+  let hover = null;
+
+  function clonePair(p, fallback) {
+    return Array.isArray(p) && p.length >= 2 ? [Number(p[0]), Number(p[1])] : fallback.slice();
+  }
+  function cloneCells(list) {
+    return Array.isArray(list) ? list.filter(Array.isArray).map((p) => [Number(p[0]), Number(p[1])]) : [];
+  }
+  function key(x, y) { return x + ',' + y; }
+  function inMap(x, y) { return x >= 0 && y >= 0 && x < state.cols && y < state.rows; }
+  function sortCells(list) { return list.slice().sort((a, b) => a[1] - b[1] || a[0] - b[0]); }
+
+  function cellAt(x, y) {
+    if (!inMap(x, y)) return null;
+    if (state.start[0] === x && state.start[1] === y) return 'start';
+    if (state.exit[0] === x && state.exit[1] === y) return 'exit';
+    if (state.walls.some((p) => p[0] === x && p[1] === y)) return 'wall';
+    if (state.breakables.some((p) => p[0] === x && p[1] === y)) return 'breakable';
+    if (state.chests.some((p) => p[0] === x && p[1] === y)) return 'chest';
+    if (state.enemies.some((p) => p[0] === x && p[1] === y)) return 'enemy';
+    return null;
+  }
+
+  function removeEverywhere(x, y) {
+    state.walls = state.walls.filter((p) => p[0] !== x || p[1] !== y);
+    state.breakables = state.breakables.filter((p) => p[0] !== x || p[1] !== y);
+    state.chests = state.chests.filter((p) => p[0] !== x || p[1] !== y);
+    state.enemies = state.enemies.filter((p) => p[0] !== x || p[1] !== y);
+  }
+
+  // record=true 时记入撤回栈；拖动过程中只记第一格，整段拖动算一步
+  function applyAt(x, y, toolOverride, record) {
+    if (!inMap(x, y)) return;
+    if (record !== false) recordHistory();
+    const tool = toolOverride || state.tool;
+    if (tool === 'clear') {
+      removeEverywhere(x, y);
+    } else if (tool === 'start' || tool === 'exit') {
+      const other = tool === 'start' ? state.exit : state.start;
+      if (other[0] === x && other[1] === y) {
+        const nx = x === 0 ? state.cols - 1 : 0;
+        other[0] = nx; other[1] = y;
+      }
+      state[tool] = [x, y];
+      removeEverywhere(x, y);
+    } else {
+      if (state.start[0] === x && state.start[1] === y) state.start = [0, 0];
+      if (state.exit[0] === x && state.exit[1] === y) state.exit = [state.cols - 1, state.rows - 1];
+      removeEverywhere(x, y);
+      // 必须在 removeEverywhere 之后再取数组引用：它会重建数组，旧引用会失效
+      const list = tool === 'wall' ? state.walls
+        : tool === 'breakable' ? state.breakables
+        : tool === 'chest' ? state.chests : state.enemies;
+      list.push([x, y]);
+    }
+    draw();
+    scheduleAutosave();
+  }
+
+  function resize(cols, rows) {
+    cols = Math.max(4, Math.min(40, Math.round(cols)));
+    rows = Math.max(4, Math.min(40, Math.round(rows)));
+    if (cols === state.cols && rows === state.rows) return;
+    recordHistory();
+    state.cols = cols; state.rows = rows;
+    const keep = (list) => list.filter((p) => p[0] < cols && p[1] < rows);
+    state.walls = keep(state.walls);
+    state.breakables = keep(state.breakables);
+    state.chests = keep(state.chests);
+    state.enemies = keep(state.enemies);
+    if (state.start[0] >= cols || state.start[1] >= rows) state.start = [0, 0];
+    if (state.exit[0] >= cols || state.exit[1] >= rows) state.exit = [cols - 1, rows - 1];
+    hover = null;
+    syncUI();
+    draw();
+    scheduleAutosave();
+  }
+
+  function drawCell(g, x, y, type, alpha) {
+    const px = x * CELL, py = y * CELL;
+    g.save();
+    if (alpha != null) g.globalAlpha = alpha;
+    if (type === 'wall') {
+      g.fillStyle = '#475569'; g.fillRect(px + 1, py + 1, CELL - 2, CELL - 2);
+      g.fillStyle = '#64748b'; g.fillRect(px + 1, py + 1, CELL - 2, 5);
+    } else if (type === 'breakable') {
+      g.fillStyle = '#b45309'; g.fillRect(px + 1, py + 1, CELL - 2, CELL - 2);
+      g.fillStyle = '#fed7aa'; g.fillRect(px + 4, py + 4, CELL - 8, CELL - 8);
+      g.fillStyle = '#7c2d12'; g.font = '700 13px sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', px + CELL / 2, py + CELL / 2 + 1);
+    } else if (type === 'chest') {
+      g.fillStyle = '#f59e0b'; g.fillRect(px + 2, py + 4, CELL - 4, CELL - 6);
+      g.fillStyle = '#fef3c7'; g.fillRect(px + 2, py + 4, CELL - 4, 5);
+      g.fillStyle = '#78350f'; g.font = '700 13px sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('宝', px + CELL / 2, py + CELL / 2 + 2);
+    } else if (type === 'enemy') {
+      g.fillStyle = '#fee2e2'; g.fillRect(px + 1, py + 1, CELL - 2, CELL - 2);
+      g.fillStyle = '#dc2626';
+      g.beginPath(); g.arc(px + CELL / 2, py + CELL / 2, 9, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#fff'; g.font = '800 12px sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('敌', px + CELL / 2, py + CELL / 2 + 1);
+    } else if (type === 'start' || type === 'exit') {
+      g.fillStyle = type === 'start' ? '#bfdbfe' : '#bbf7d0';
+      g.fillRect(px + 1, py + 1, CELL - 2, CELL - 2);
+      g.fillStyle = type === 'start' ? '#1d4ed8' : '#15803d';
+      g.font = '800 13px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(type === 'start' ? '起' : '终', px + CELL / 2, py + CELL / 2 + 1);
+    }
+    g.restore();
+  }
+
+  function draw() {
+    const canvas = $('mapCanvas');
+    const W = state.cols * CELL, H = state.rows * CELL;
+    canvas.width = W; canvas.height = H;
+    const g = canvas.getContext('2d');
+    for (let y = 0; y < state.rows; y++) {
+      for (let x = 0; x < state.cols; x++) {
+        g.fillStyle = (x + y) % 2 === 0 ? '#ffffff' : '#f8fafc';
+        g.fillRect(x * CELL, y * CELL, CELL, CELL);
+      }
+    }
+    g.strokeStyle = '#e2e8f0'; g.lineWidth = 1; g.beginPath();
+    for (let x = 0; x <= state.cols; x++) { g.moveTo(x * CELL + 0.5, 0); g.lineTo(x * CELL + 0.5, H); }
+    for (let y = 0; y <= state.rows; y++) { g.moveTo(0, y * CELL + 0.5); g.lineTo(W, y * CELL + 0.5); }
+    g.stroke();
+
+    for (let y = 0; y < state.rows; y++) {
+      for (let x = 0; x < state.cols; x++) {
+        const t = cellAt(x, y);
+        if (t) drawCell(g, x, y, t);
+      }
+    }
+    if (hover && inMap(hover.x, hover.y)) {
+      const cur = cellAt(hover.x, hover.y);
+      const tool = painting && paintingTool ? paintingTool : state.tool;
+      const preview = tool === 'clear' ? (cur && cur !== 'start' && cur !== 'exit' ? cur : null)
+        : (tool === 'start' || tool === 'exit') ? tool : tool;
+      if (preview) drawCell(g, hover.x, hover.y, preview, 0.45);
+      g.strokeStyle = state.tool === 'clear' ? '#dc2626' : '#2563eb';
+      g.lineWidth = 2;
+      g.strokeRect(hover.x * CELL + 1, hover.y * CELL + 1, CELL - 2, CELL - 2);
+    }
+    g.strokeStyle = '#0f172a'; g.lineWidth = 2; g.strokeRect(1, 1, W - 2, H - 2);
+  }
+
+  function syncUI() {
+    if (document.activeElement !== $('levelNameInput')) $('levelNameInput').value = state.levelName;
+    const cur = LIB.load().levels;
+    const sel = $('levelSelect');
+    sel.innerHTML = cur.map((l) => '<option value="' + l.id + '">' + escapeHtml(l.name) + '</option>').join('');
+    sel.value = state.levelId;
+    $('colsInput').value = state.cols;
+    $('rowsInput').value = state.rows;
+    $('sizeLabel').textContent = state.levelName + ' · ' + state.cols + ' × ' + state.rows;
+    $('counts').innerHTML = [
+      ['障碍', state.walls.length], ['土块', state.breakables.length],
+      ['宝箱', state.chests.length], ['敌人', state.enemies.length],
+      ['起点', '(' + state.start.join(', ') + ')'], ['终点', '(' + state.exit.join(', ') + ')']
+    ].map((r) => '<div><span>' + r[0] + '</span><b>' + r[1] + '</b></div>').join('');
+    document.querySelectorAll('.tool').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tool === state.tool);
+    });
+  }
+
+  function setStatus(msg, kind) {
+    const el = $('status');
+    el.textContent = msg;
+    el.className = 'status' + (kind ? ' ' + kind : '');
+  }
+
+  function pointToCell(e) {
+    const rect = $('mapCanvas').getBoundingClientRect();
+    return {
+      x: Math.floor((e.clientX - rect.left) / rect.width * state.cols),
+      y: Math.floor((e.clientY - rect.top) / rect.height * state.rows)
+    };
+  }
+
+  /* ---------- 写回 config.js（沿用配置编辑器的局部替换方式） ---------- */
+  const FIELDS = [
+    { sections: ['map'], key: 'cols', value: () => state.cols },
+    { sections: ['map'], key: 'rows', value: () => state.rows },
+    { sections: ['map'], key: 'walls', value: () => sortCells(state.walls) },
+    { sections: ['map'], key: 'breakableCells', value: () => sortCells(state.breakables) },
+    { sections: ['map'], key: 'chestCells', value: () => sortCells(state.chests) },
+    { sections: ['map'], key: 'exitCell', value: () => state.exit.slice() },
+    { sections: ['enemy'], key: 'spawnCells', value: () => sortCells(state.enemies) },
+    { sections: ['player'], key: 'startCell', value: () => state.start.slice() }
+  ];
+
+  function serialize(val) {
+    if (val === null) return 'null';
+    if (typeof val === 'boolean' || typeof val === 'number') return String(val);
+    if (typeof val === 'string') return "'" + val.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
+    if (Array.isArray(val)) {
+      return '[' + val.map((v) => {
+        if (typeof v === 'string') return "'" + v.replace(/'/g, "\\'") + "'";
+        if (Array.isArray(v)) return '[' + v.map((x) => typeof x === 'string' ? "'" + x + "'" : x).join(', ') + ']';
+        return String(v);
+      }).join(', ') + ']';
+    }
+    return JSON.stringify(val);
+  }
+
+  function findBlock(src, key, from) {
+    from = from || 0;
+    const re = new RegExp('(^|\\n)([ \\t]*)' + escRe(key) + '[ \\t]*:[ \\t]*\\{', 'g');
+    re.lastIndex = from;
+    const m = re.exec(src);
+    if (!m) return null;
+    const lineStart = m.index + m[1].length;
+    const braceAt = src.indexOf('{', m.index);
+    let depth = 0;
+    for (let i = braceAt; i < src.length; i++) {
+      if (src[i] === '{') depth++;
+      else if (src[i] === '}') { depth--; if (depth === 0) return { start: lineStart, end: i + 1 }; }
+    }
+    return null;
+  }
+
+  function replaceField(src, sections, key, value) {
+    let start = 0, end = src.length;
+    for (const sec of sections) {
+      const b = findBlock(src, sec, start);
+      if (!b || b.start >= end) return null;
+      start = b.start; end = b.end;
+    }
+    const text = src.slice(start, end);
+    const re = new RegExp('^([ \\t]*)' + escRe(key) + '[ \\t]*:[ \\t]*([^\\n]*)', 'm');
+    const m = re.exec(text);
+    if (!m) return null;
+    const lineStart = start + m.index;
+    const indent = m[1];
+    let valueStart = lineStart + m[0].indexOf(':') + 1;
+    while (valueStart < src.length && /[ \t]/.test(src[valueStart])) valueStart++;
+    let valueEnd = valueStart;
+    const first = src[valueStart];
+    if (first === '[' || first === '{') {
+      const open = first, close = first === '[' ? ']' : '}';
+      let depth = 0, quote = null, escaped = false;
+      for (let i = valueStart; i < src.length; i++) {
+        const ch = src[i];
+        if (quote) {
+          if (escaped) escaped = false;
+          else if (ch === '\\') escaped = true;
+          else if (ch === quote) quote = null;
+          continue;
+        }
+        if (ch === "'" || ch === '"' || ch === '`') { quote = ch; continue; }
+        if (ch === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; continue; }
+        if (ch === open) depth++;
+        else if (ch === close) { depth--; if (depth === 0) { valueEnd = i + 1; break; } }
+      }
+      if (valueEnd === valueStart) return null;
+    } else {
+      let lineEnd = src.indexOf('\n', valueStart);
+      if (lineEnd < 0) lineEnd = src.length;
+      for (let i = valueStart; i < lineEnd; i++) {
+        if (src[i] === '/' && src[i + 1] === '/') { lineEnd = i; break; }
+      }
+      valueEnd = lineEnd;
+    }
+    let eol = src.indexOf('\n', valueEnd);
+    if (eol < 0) eol = src.length;
+    const tail = src.slice(valueEnd, eol);
+    const ci = tail.indexOf('//');
+    const comment = ci >= 0 ? ' ' + tail.slice(ci).trim() : '';
+    return src.slice(0, lineStart) + indent + key + ': ' + serialize(value) + ',' + comment + src.slice(eol);
+  }
+
+  function buildSource(original) {
+    if (!original) {
+      return '/**\n * 节奏方格探险 · 全局可调参数\n * 由网页版地图编辑器生成\n */\nwindow.GAME_CONFIG = '
+        + JSON.stringify(cfg, null, 2) + ';\n';
+    }
+    let out = original;
+    FIELDS.forEach((f) => {
+      const next = replaceField(out, f.sections, f.key, f.value());
+      if (next != null) out = next;
+    });
+    return out;
+  }
+
+  function exportFileName() {
+    return state.levelName.replace(/[\\/:*?"<>|]/g, '_') + '_' + state.cols + 'x' + state.rows + '.json';
+  }
+  function exportMap() {
+    const data = {
+      name: state.levelName,
+      cols: state.cols, rows: state.rows,
+      walls: sortCells(state.walls),
+      breakableCells: sortCells(state.breakables),
+      chestCells: sortCells(state.chests),
+      enemySpawnCells: sortCells(state.enemies),
+      startCell: state.start.slice(), exitCell: state.exit.slice()
+    };
+    flushAutosave();
+    $('exportText').value = JSON.stringify(data, null, 2);
+    $('exportMask').classList.add('show');
+    setStatus('已生成关卡 JSON，可在弹窗中复制或下载。', 'ok');
+  }
+  async function downloadJson() {
+    const text = $('exportText').value;
+    const name = exportFileName();
+    if (window.showSaveFilePicker) {
+      try {
+        const h = await window.showSaveFilePicker({
+          suggestedName: name,
+          types: [{ description: '关卡 JSON', accept: { 'application/json': ['.json'], 'text/plain': ['.json'] } }]
+        });
+        const w = await h.createWritable();
+        await w.write(text); await w.close();
+        setStatus('已保存 ' + name, 'ok');
+        return;
+      } catch (e) {
+        if (e.name === 'AbortError') return;
+      }
+    }
+    // 兜底：普通下载。部分预览面板会拦截，此时用户可在弹窗里复制文本。
+    const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    setStatus('已触发下载 ' + name + '；若浏览器拦截，请在弹窗中复制 JSON 文本。', 'ok');
+  }
+  async function copyJson() {
+    const ta = $('exportText');
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(ta.value);
+      else { ta.select(); document.execCommand('copy'); }
+      setStatus('关卡 JSON 已复制到剪贴板。', 'ok');
+    } catch (e) {
+      ta.select();
+      setStatus('自动复制失败，文本已选中，请按 Ctrl+C 复制。', 'warn');
+    }
+  }
+
+  function downloadConfig(text) {
+    const blob = new Blob([text], { type: 'text/javascript;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'config.js';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function writeFile(text) {
+    if (fileHandle && fileHandle.createWritable) {
+      const w = await fileHandle.createWritable();
+      await w.write(text); await w.close();
+      return 'handle';
+    }
+    if (window.showSaveFilePicker) {
+      try {
+        const h = await window.showSaveFilePicker({
+          suggestedName: 'config.js',
+          types: [{ description: 'JavaScript 配置文件', accept: { 'text/javascript': ['.js'], 'text/plain': ['.js'] } }]
+        });
+        const w = await h.createWritable();
+        await w.write(text); await w.close();
+        fileHandle = h;
+        return 'handle';
+      } catch (e) {
+        if (e.name === 'AbortError') return 'abort';
+        throw e;
+      }
+    }
+    downloadConfig(text);
+    return 'download';
+  }
+
+  async function loadSource() {
+    try {
+      const res = await fetch('config.js', { cache: 'no-store' });
+      if (res.ok) {
+        sourceText = await res.text();
+        setStatus('已读取当前 config.js，保存时会保留其它配置与注释。', 'ok');
+        return;
+      }
+    } catch (e) { /* file:// 下可能不允许 fetch */ }
+    setStatus('无法直接读取 config.js 源码。建议点「打开 config.js」绑定原文件；否则保存会生成新配置供替换。', 'warn');
+  }
+
+  /* ---------- 事件 ---------- */
+  document.querySelectorAll('.tool').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.tool = b.dataset.tool;
+      syncUI(); draw();
+      setStatus('当前工具：' + TOOL_LABEL[state.tool] + '。' +
+        (state.tool === 'clear' ? '点击地图上已放置的模块即可删除。' : '点击或拖动地图方格即可连续摆放。'));
+    });
+  });
+
+  $('levelNameInput').addEventListener('input', () => {
+    const name = $('levelNameInput').value.trim();
+    if (!name) return;
+    state.levelName = name;
+    scheduleAutosave();
+    $('sizeLabel').textContent = state.levelName + ' · ' + state.cols + ' × ' + state.rows;
+  });
+  $('levelNameInput').addEventListener('change', () => {
+    const name = $('levelNameInput').value.trim();
+    if (!name) { syncUI(); return; }
+    state.levelName = name;
+    persistLevel();
+    syncUI(); draw();
+  });
+  $('levelSelect').addEventListener('change', (e) => switchLevel(e.target.value));
+  $('btnAddLevel').addEventListener('click', addLevel);
+  $('btnSaveLevel').addEventListener('click', () => persistLevel());
+  $('btnDeleteLevel').addEventListener('click', () => {
+    const libNow = LIB.load();
+    if (libNow.levels.length <= 1) { setStatus('至少保留一个关卡，无法删除。', 'warn'); return; }
+    if (!confirm('确定删除关卡「' + state.levelName + '」？此操作无法撤回。')) return;
+    recordHistory();
+    LIB.remove(state.levelId);
+    const next = LIB.load();
+    LIB.setActiveId(next.activeId);
+    const t = LIB.get(next.activeId) || next.levels[0];
+    applySnapshot({
+      levelId: t.id, levelName: t.name, cols: t.cols, rows: t.rows,
+      walls: t.walls, breakables: t.breakableCells, chests: t.chestCells,
+      enemies: t.enemySpawnCells, start: t.startCell, exit: t.exitCell
+    });
+    $('err').textContent = '';
+    syncUI(); draw();
+    flushAutosave();
+    setStatus('已删除关卡，当前为「' + state.levelName + '」。', 'ok');
+  });
+
+  ['colsInput', 'rowsInput'].forEach((id) => {
+    $(id).addEventListener('input', () => {
+      const cols = Number($('colsInput').value), rows = Number($('rowsInput').value);
+      if (isFinite(cols) && isFinite(rows) && cols >= 4 && rows >= 4) resize(cols, rows);
+    });
+    $(id).addEventListener('blur', syncUI);
+  });
+
+  const canvas = $('mapCanvas');
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('mousedown', (e) => {
+    painting = true;
+    paintingTool = e.button === 2 ? 'clear' : state.tool;
+    const p = pointToCell(e);
+    hover = p; applyAt(p.x, p.y, paintingTool, true);
+  });
+  canvas.addEventListener('mousemove', (e) => {
+    const p = pointToCell(e);
+    hover = p;
+    if (painting) applyAt(p.x, p.y, paintingTool, false); else draw();
+  });
+  window.addEventListener('mouseup', () => {
+    if (painting) flushAutosave();
+    painting = false; paintingTool = null;
+  });
+  canvas.addEventListener('mouseleave', () => { hover = null; draw(); });
+
+  // 切到别的窗口 / 标签页、页面被卸载前，立刻保存当前编辑现场
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAutosave(); });
+  window.addEventListener('pagehide', flushAutosave);
+  window.addEventListener('beforeunload', flushAutosave);
+
+  $('btnClearAll').addEventListener('click', () => {
+    recordHistory();
+    state.walls = []; state.breakables = []; state.chests = []; state.enemies = [];
+    syncUI(); draw(); scheduleAutosave();
+    setStatus('关卡「' + state.levelName + '」：已清空所有障碍 / 土块 / 宝箱 / 敌人，起点与终点保留。');
+  });
+  $('btnFillBorder').addEventListener('click', () => {
+    recordHistory();
+    const extra = [];
+    for (let x = 0; x < state.cols; x++) for (let y = 0; y < state.rows; y++) {
+      if ((x === 0 || y === 0 || x === state.cols - 1 || y === state.rows - 1) && !cellAt(x, y)) extra.push([x, y]);
+    }
+    state.walls = state.walls.concat(extra);
+    syncUI(); draw(); scheduleAutosave();
+    setStatus('已沿四周边缘补齐障碍（已有模块与起终点不覆盖）。');
+  });
+  $('btnUndo').addEventListener('click', undo);
+  document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return;
+    const tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    e.preventDefault(); undo();
+  });
+  $('btnExport').addEventListener('click', exportMap);
+  $('btnBackupLib').addEventListener('click', () => {
+    flushAutosave();
+    const text = LIB.exportAll();
+    const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = '节奏探险_关卡库备份.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    // 同时把备份文本放进弹窗，下载被拦截时也能复制
+    $('exportText').value = text;
+    $('exportMask').querySelector('h2').textContent = '关卡库备份（全部关卡）';
+    $('exportMask').classList.add('show');
+    setStatus('已生成关卡库备份（含全部关卡）。请复制文本或下载文件保存；恢复时用「恢复关卡库」导入。', 'ok');
+  });
+  $('btnRestoreLib').addEventListener('click', () => $('libFileInput').click());
+  $('libFileInput').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const ok = LIB.importAll(await file.text());
+      if (!ok) { setStatus('恢复失败：文件格式不正确。', 'warn'); return; }
+      const lib = LIB.load();
+      const t = lib.levels.find((l) => l.id === lib.activeId) || lib.levels[0];
+      applySnapshot({
+        levelId: t.id, levelName: t.name, cols: t.cols, rows: t.rows,
+        walls: t.walls, breakables: t.breakableCells, chests: t.chestCells,
+        enemies: t.enemySpawnCells, start: t.startCell, exit: t.exitCell
+      });
+      syncUI(); draw(); flushAutosave(); updateUndoUI();
+      setStatus('已从备份恢复 ' + lib.levels.length + ' 个关卡，当前为「' + state.levelName + '」。', 'ok');
+    } catch (err) {
+      setStatus('恢复失败：' + err.message, 'warn');
+    }
+  });
+  $('btnDownloadJson').addEventListener('click', downloadJson);
+  $('btnCopyJson').addEventListener('click', copyJson);
+  $('btnCloseExport').addEventListener('click', () => $('exportMask').classList.remove('show'));
+  $('exportMask').addEventListener('click', (e) => {
+    if (e.target === $('exportMask')) $('exportMask').classList.remove('show');
+  });
+  $('btnReset').addEventListener('click', () => {
+    recordHistory();
+    const firstLevel = LIB.load().levels[0];
+    const isFirstLevel = !!firstLevel && firstLevel.id === state.levelId;
+    Object.assign(state, {
+      cols: isFirstLevel ? initial.cols : state.cols,
+      rows: isFirstLevel ? initial.rows : state.rows,
+      walls: isFirstLevel ? cloneCells(initial.walls) : [],
+      breakables: isFirstLevel ? cloneCells(initial.breakables) : [],
+      chests: isFirstLevel ? cloneCells(initial.chests) : [],
+      enemies: isFirstLevel ? cloneCells(initial.enemies) : [],
+      start: isFirstLevel ? clonePair(initial.start, [0, 0]) : [0, 0],
+      exit: isFirstLevel ? clonePair(initial.exit, [15, 15]) : [state.cols - 1, state.rows - 1]
+    });
+    $('err').textContent = '';
+    syncUI(); draw(); scheduleAutosave();
+    setStatus('关卡「' + state.levelName + '」：已恢复为空白 / 配置初始地图（点「保存当前关卡」写入关卡库）。');
+  });
+
+  $('btnPick').addEventListener('click', async () => {
+    if (!window.showOpenFilePicker) { alert('当前浏览器不支持直接选择本地文件，请用「保存」下载后手动替换。'); return; }
+    try {
+      const handles = await window.showOpenFilePicker({
+        multiple: false,
+        types: [{ description: 'JavaScript 配置文件', accept: { 'text/javascript': ['.js'], 'text/plain': ['.js'] } }]
+      });
+      fileHandle = handles[0];
+      const file = await fileHandle.getFile();
+      sourceText = await file.text();
+      setStatus('已绑定 ' + file.name + '，可直接保存到该文件。', 'ok');
+    } catch (e) { if (e.name !== 'AbortError') alert('打开文件失败：' + e.message); }
+  });
+
+  $('btnSave').addEventListener('click', async () => {
+    try {
+      $('err').textContent = '';
+      const text = buildSource(sourceText);
+      const mode = await writeFile(text);
+      if (mode === 'abort') return;
+      if (mode === 'download') {
+        setStatus('已下载 config.js，请替换游戏目录中的原文件，再刷新游戏。', 'warn');
+      } else {
+        sourceText = text;
+        setStatus('当前关卡已写入 config.js 作为默认关卡，刷新游戏页面即可使用。', 'ok');
+      }
+    } catch (e) { $('err').textContent = '保存失败：' + e.message; }
+  });
+
+  window.__MAP_EDITOR__ = {
+    state: state,
+    lib: LIB,
+    persistLevel: persistLevel,
+    flushAutosave: flushAutosave,
+    addLevel: addLevel,
+    switchLevel: switchLevel,
+    setTool: (t) => { state.tool = t; syncUI(); draw(); },
+    applyAt: applyAt,
+    resize: resize,
+    cellAt: cellAt,
+    buildSource: buildSource,
+    switchLevel: switchLevel,
+    undo: undo,
+    historyDepth: () => history.length,
+    exportData: () => ({
+      name: state.levelName, cols: state.cols, rows: state.rows, walls: sortCells(state.walls),
+      breakableCells: sortCells(state.breakables), chestCells: sortCells(state.chests),
+      enemySpawnCells: sortCells(state.enemies), startCell: state.start.slice(), exitCell: state.exit.slice()
+    }),
+    setSource: (text) => { sourceText = text; },
+    getSource: () => sourceText
+  };
+
+  syncUI();
+  draw();
+  updateUndoUI();
+  updateSaveState(LIB.saveSucceeded());
+  loadSource();
+})();
+</script>
+</body>
+</html>

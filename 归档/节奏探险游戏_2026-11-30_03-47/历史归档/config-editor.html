@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>配置编辑器 · 节奏方格探险</title>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --card: #ffffff;
+    --ink: #0f172a;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --accent: #2563eb;
+    --accent-soft: #dbeafe;
+    --ok: #059669;
+    --bad: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 20px 60px; }
+  .top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap; margin-bottom: 18px;
+  }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0; }
+  .top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, .btn {
+    border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    padding: 8px 14px; border-radius: 8px; font-size: 13px; cursor: pointer;
+    font-family: inherit; transition: .15s;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #1d4ed8; color: #fff; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  a.btn { text-decoration: none; display: inline-block; }
+  .status {
+    padding: 12px 16px; border-radius: 10px; font-size: 13px; margin-bottom: 18px;
+    background: var(--accent-soft); color: #1e40af; border: 1px solid #bfdbfe;
+  }
+  .status.ok { background: #d1fae5; color: #065f46; border-color: #a7f3d0; }
+  .status.warn { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+  .bar {
+    position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; flex-wrap: wrap;
+    background: rgba(241,245,249,.95); backdrop-filter: blur(8px);
+    padding: 10px 0; margin: -10px 0 14px; border-bottom: 1px solid var(--line);
+  }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  .row { display: grid; grid-template-columns: 1fr 150px; gap: 10px; align-items: center; margin: 9px 0; }
+  .row.wide { grid-template-columns: 1fr; }
+  .row label { font-size: 13px; }
+  .row label small { display: block; color: var(--muted); font-size: 11px; margin-top: 1px; }
+  .row input[type=text], .row input[type=number], .row select {
+    width: 100%; padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px;
+    font-family: inherit; font-size: 13px; background: #fff; color: var(--ink);
+  }
+  .row input:focus, .row select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  .checkline { display: flex; align-items: center; gap: 8px; }
+  .checkline input { width: 16px; height: 16px; accent-color: var(--accent); }
+  .err { color: var(--bad); font-size: 12px; margin-top: 8px; min-height: 16px; }
+  .foot { margin-top: 18px; padding: 14px; background: #fff; border: 1px dashed var(--line); border-radius: 10px; font-size: 12px; color: var(--muted); }
+  code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>配置编辑器</h1>
+      <p class="sub">修改参数后写回 <code>config.js</code>，刷新游戏即可生效。原始注释会尽量保留。</p>
+    </div>
+    <div class="top-actions">
+      <a class="btn" href="index.html" target="_blank">打开游戏</a>
+      <button id="btnPick">打开 config.js</button>
+      <button id="btnReset" class="primary">恢复当前值</button>
+      <button id="btnSave" class="primary">保存配置</button>
+    </div>
+  </div>
+
+  <div class="status" id="status">正在读取配置…</div>
+  <div class="bar" id="bar"></div>
+  <div class="grid" id="grid"></div>
+  <div class="err" id="err"></div>
+  <div class="foot">
+    说明：若浏览器支持文件写入，「保存配置」会直接覆盖你选择的 <code>config.js</code>；若不支持，会下载一个
+    <code>config.js</code>，请手动替换原文件。页面修改只影响配置文件本身，不会改动游戏逻辑代码。
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  const SCHEMA = [
+    { group: '全局节奏', fields: [
+      { path: ['bpm'], label: 'BPM', type: 'number', min: 40, max: 240, step: 1, hint: '全局节奏速度' },
+      { path: ['beatsPerBar'], label: '每小节拍数', type: 'number', min: 2, max: 8, step: 1 },
+      { path: ['countInBars'], label: '预备小节数', type: 'number', min: 0, max: 4, step: 1 }
+    ]},
+    { group: '判定规则', fields: [
+      { path: ['judge','windowMs'], label: '判定窗口 ±ms', type: 'number', min: 20, max: 500, step: 10 },
+      { path: ['judge','perfectMs'], label: 'PERFECT 窗口 ms', type: 'number', min: 10, max: 500, step: 5 },
+      { path: ['judge','activeBeats'], label: '可操作拍（0基）', type: 'numlist', hint: '例如 0, 2 = 第 1、3 拍' },
+      { path: ['judge','keys','up'], label: '向上键位', type: 'keys' },
+      { path: ['judge','keys','down'], label: '向下键位', type: 'keys' },
+      { path: ['judge','keys','left'], label: '向左键位', type: 'keys' },
+      { path: ['judge','keys','right'], label: '向右键位', type: 'keys' }
+    ]},
+    { group: '角色 A', fields: [
+      { path: ['player','character'], label: '当前角色', type: 'text', hint: 'B/C 尚未实现' },
+      { path: ['player','startLife'], label: '初始生命', type: 'number', min: 1, max: 20, step: 1 },
+      { path: ['player','maxLife'], label: '生命上限', type: 'number', min: 1, max: 20, step: 1 },
+      { path: ['player','deathAnimMs'], label: '倒地动画 ms', type: 'number', min: 200, max: 5000, step: 100 },
+      { path: ['player','startStamina'], label: '初始体力', type: 'number', min: 0, max: 30, step: 1 },
+      { path: ['player','maxStamina'], label: '体力上限', type: 'number', min: 1, max: 30, step: 1 },
+      { path: ['player','staminaCostPerAction'], label: '每次行动耗体力', type: 'number', min: 0, max: 10, step: 1 },
+      { path: ['player','staminaGainByBeat'], label: '各拍体力回复', type: 'numlist', hint: '4 个数字，对应第 1~4 拍，如 0, 1, 0, 1' },
+      { path: ['player','moveCellsPerAction'], label: '每次移动格数', type: 'number', min: 1, max: 6, step: 1 },
+      { path: ['player','startCell'], label: '起始坐标', type: 'coords', hint: '[列, 行]' }
+    ]},
+    { group: '敌人', fields: [
+      { path: ['enemy','static'], label: '敌人静止不动', type: 'bool' },
+      { path: ['enemy','stamina'], label: '敌人体力', type: 'number', min: 1, max: 20, step: 1 },
+      { path: ['enemy','moveBeats'], label: '移动拍（0基）', type: 'numlist', hint: '例如 1, 3 = 第 2、4 拍' },
+      { path: ['enemy','moveCellsPerBeat'], label: '每次移动格数', type: 'number', min: 1, max: 6, step: 1 },
+      { path: ['enemy','chasePlayer'], label: '朝主角逼近', type: 'bool' },
+      { path: ['enemy','spawnCells'], label: '出生坐标列表', type: 'coords', hint: '如 [[4, 12]]' }
+    ]},
+    { group: '地图', fields: [
+      { path: ['map','cols'], label: '列数', type: 'number', min: 8, max: 32, step: 1 },
+      { path: ['map','rows'], label: '行数', type: 'number', min: 8, max: 32, step: 1 },
+      { path: ['map','cellSize'], label: '格子像素', type: 'number', min: 16, max: 64, step: 1 },
+      { path: ['map','exitCell'], label: '终点坐标', type: 'coords', hint: '[列, 行]' },
+      { path: ['map','walls'], label: '障碍坐标（不可破坏）', type: 'coords', wide: true },
+      { path: ['map','breakableCells'], label: '土块坐标', type: 'coords', wide: true },
+      { path: ['map','breakableHpRange'], label: '土块血量范围', type: 'numlist', hint: '如 1, 5' },
+      { path: ['map','chestCells'], label: '宝箱坐标', type: 'coords', wide: true },
+      { path: ['map','chestHpRange'], label: '宝箱血量范围', type: 'numlist', hint: '如 1, 5' },
+      { path: ['map','rewardColor'], label: '奖励占位颜色', type: 'text', hint: 'CSS 颜色，如 #a855f7' }
+    ]},
+    { group: '音频', fields: [
+      { path: ['audio','masterVolume'], label: '音量', type: 'number', min: 0, max: 1, step: 0.05 },
+      { path: ['audio','kickBeats'], label: '贝斯鼓拍（0基）', type: 'numlist' },
+      { path: ['audio','snareBeats'], label: '军鼓拍（0基）', type: 'numlist' },
+      { path: ['audio','clickBeats'], label: '轻击拍（0基）', type: 'numlist' },
+      { path: ['audio','hihatBeats'], label: '踩镲拍（0基）', type: 'numlist', hint: '默认 1, 3 = 第 2、4 拍' },
+      { path: ['audio','hihatGain'], label: '踩镲音量', type: 'number', min: 0, max: 1, step: 0.01 },
+      { path: ['audio','scheduleAheadSec'], label: '提前调度秒数', type: 'number', min: 0.1, max: 2, step: 0.05 },
+      { path: ['audio','schedulerTickMs'], label: '调度周期 ms', type: 'number', min: 5, max: 100, step: 5 }
+    ]},
+    { group: '跳跃动画', fields: [
+      { path: ['jump','enabled'], label: '启用跳跃', type: 'bool' },
+      { path: ['jump','durationMs'], label: '动画时长 ms', type: 'number', min: 80, max: 1200, step: 10 },
+      { path: ['jump','heightPx'], label: '最高点像素', type: 'number', min: 0, max: 40, step: 1 },
+      { path: ['jump','peakAt'], label: '峰值时机 0~1', type: 'number', min: 0.15, max: 0.85, step: 0.01 },
+      { path: ['jump','squash'], label: 'Q弹幅度 0~0.5', type: 'number', min: 0, max: 0.5, step: 0.01 },
+      { path: ['jump','horizontalEase'], label: '水平缓动', type: 'select', options: ['linear','out','inout','in'] }
+    ]},
+    { group: '视角 / 透视', fields: [
+      { path: ['view','enabled'], label: '启用透视视角', type: 'bool', hint: '关闭 = 纯俯视棋盘' },
+      { path: ['view','farScale'], label: '远端宽度比例', type: 'number', min: 0.35, max: 1.1, step: 0.01 },
+      { path: ['view','nearScale'], label: '近端宽度基准', type: 'number', min: 0.8, max: 1.3, step: 0.01 },
+      { path: ['view','curve'], label: '透视曲线指数', type: 'number', min: 0.3, max: 3, step: 0.05 },
+      { path: ['view','heightScale'], label: '棋盘整体高度倍率', type: 'number', min: 0.5, max: 1.4, step: 0.01 },
+      { path: ['view','billboardScale'], label: '纸片人高度倍率', type: 'number', min: 0.5, max: 1.8, step: 0.05 },
+      { path: ['view','blockHeight'], label: '方块厚度 px', type: 'number', min: 0, max: 18, step: 1 }
+    ]},
+    { group: '美术资产占位（留空 = 代码绘制）', fields: [
+      { path: ['assets','player'], label: '角色图片', type: 'stringOrNull' },
+      { path: ['assets','enemy'], label: '敌人图片', type: 'stringOrNull' },
+      { path: ['assets','floor'], label: '地面图片', type: 'stringOrNull' },
+      { path: ['assets','wall'], label: '障碍图片', type: 'stringOrNull' },
+      { path: ['assets','breakable'], label: '土块图片', type: 'stringOrNull' },
+      { path: ['assets','chest'], label: '宝箱图片', type: 'stringOrNull' },
+      { path: ['assets','reward'], label: '奖励图片', type: 'stringOrNull' },
+      { path: ['assets','exit'], label: '终点图片', type: 'stringOrNull' }
+    ]}
+  ];
+
+  const $ = (id) => document.getElementById(id);
+  const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const cfg = window.GAME_CONFIG || {};
+  let sourceText = null;
+  let fileHandle = null;
+
+  function getPath(obj, path) {
+    let cur = obj;
+    for (const k of path) { if (cur == null) return undefined; cur = cur[k]; }
+    return cur;
+  }
+  function fieldId(f) { return 'f_' + f.path.join('_'); }
+
+  function displayValue(f, val) {
+    if (f.type === 'keys') return Array.isArray(val) ? val.join(', ') : '';
+    if (f.type === 'numlist' || f.type === 'coords') return JSON.stringify(val);
+    if (f.type === 'stringOrNull') return val == null ? '' : String(val);
+    return val == null ? '' : String(val);
+  }
+
+  function buildForm() {
+    const grid = $('grid');
+    const bar = $('bar');
+    SCHEMA.forEach((group, i) => {
+      const card = document.createElement('section');
+      card.className = 'card';
+      const h = document.createElement('h2');
+      h.textContent = group.group;
+      card.appendChild(h);
+      group.fields.forEach((f) => {
+        const row = document.createElement('div');
+        row.className = 'row' + (f.wide ? ' wide' : '');
+        const label = document.createElement('label');
+        label.textContent = f.label;
+        if (f.hint) {
+          const small = document.createElement('small');
+          small.textContent = f.hint;
+          label.appendChild(small);
+        }
+        const id = fieldId(f);
+        label.setAttribute('for', id);
+        row.appendChild(label);
+
+        let input;
+        if (f.type === 'bool') {
+          const wrap = document.createElement('div');
+          wrap.className = 'checkline';
+          input = document.createElement('input');
+          input.type = 'checkbox'; input.id = id; input.checked = !!getPath(cfg, f.path);
+          const txt = document.createElement('span');
+          txt.textContent = input.checked ? '已开启' : '已关闭';
+          input.addEventListener('change', () => { txt.textContent = input.checked ? '已开启' : '已关闭'; });
+          wrap.appendChild(input); wrap.appendChild(txt);
+          row.appendChild(wrap);
+        } else if (f.type === 'select') {
+          input = document.createElement('select'); input.id = id;
+          f.options.forEach((o) => {
+            const opt = document.createElement('option');
+            opt.value = o; opt.textContent = o;
+            input.appendChild(opt);
+          });
+          input.value = getPath(cfg, f.path);
+          row.appendChild(input);
+        } else {
+          input = document.createElement('input');
+          input.type = (f.type === 'number') ? 'number' : 'text';
+          if (f.type === 'number') {
+            if (f.min != null) input.min = f.min;
+            if (f.max != null) input.max = f.max;
+            if (f.step != null) input.step = f.step;
+          }
+          input.id = id;
+          input.value = displayValue(f, getPath(cfg, f.path));
+          row.appendChild(input);
+        }
+        card.appendChild(row);
+      });
+      grid.appendChild(card);
+
+      const b = document.createElement('button');
+      b.textContent = group.group.split('（')[0];
+      b.addEventListener('click', () => card.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      bar.appendChild(b);
+    });
+  }
+
+  function parseField(f, raw) {
+    const t = raw.trim();
+    switch (f.type) {
+      case 'bool': return document.getElementById(fieldId(f)).checked;
+      case 'number': {
+        const n = Number(t);
+        if (!isFinite(n)) throw new Error(f.label + ' 必须是数字');
+        if (f.min != null && n < f.min) throw new Error(f.label + ' 不能小于 ' + f.min);
+        if (f.max != null && n > f.max) throw new Error(f.label + ' 不能大于 ' + f.max);
+        return n;
+      }
+      case 'keys':
+        return t.split(',').map((s) => s.trim()).filter(Boolean);
+      case 'numlist': {
+        let arr;
+        if (t.startsWith('[')) arr = JSON.parse(t);
+        else arr = t.split(',').map((s) => Number(s.trim())).filter((s) => isFinite(s));
+        if (!Array.isArray(arr) || arr.some((v) => !isFinite(v))) throw new Error(f.label + ' 格式不正确');
+        return arr;
+      }
+      case 'coords': {
+        const arr = JSON.parse(t);
+        if (!Array.isArray(arr)) throw new Error(f.label + ' 必须是数组');
+        return arr;
+      }
+      case 'stringOrNull':
+        return t === '' ? null : t;
+      default:
+        return t;
+    }
+  }
+
+  function serialize(val) {
+    if (val === null) return 'null';
+    if (typeof val === 'boolean' || typeof val === 'number') return String(val);
+    if (typeof val === 'string') return "'" + val.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
+    if (Array.isArray(val)) {
+      return '[' + val.map((v) => {
+        if (typeof v === 'string') return "'" + v.replace(/'/g, "\\'") + "'";
+        if (Array.isArray(v)) return '[' + v.map((x) => typeof x === 'string' ? "'" + x + "'" : x).join(', ') + ']';
+        return String(v);
+      }).join(', ') + ']';
+    }
+    return JSON.stringify(val);
+  }
+
+  function collectValues() {
+    const out = {};
+    SCHEMA.forEach((group) => group.fields.forEach((f) => {
+      const raw = document.getElementById(fieldId(f));
+      const val = parseField(f, raw.type === 'checkbox' ? '' : raw.value);
+      let cur = out;
+      for (let i = 0; i < f.path.length - 1; i++) {
+        if (!cur[f.path[i]]) cur[f.path[i]] = {};
+        cur = cur[f.path[i]];
+      }
+      cur[f.path[f.path.length - 1]] = val;
+    }));
+    return out;
+  }
+
+  function findBlock(src, key, from) {
+    from = from || 0;
+    const re = new RegExp('(^|\\n)([ \\t]*)' + escRe(key) + '[ \\t]*:[ \\t]*\\{', 'g');
+    re.lastIndex = from;
+    const m = re.exec(src);
+    if (!m) return null;
+    const lineStart = m.index + m[1].length;
+    const braceAt = src.indexOf('{', m.index);
+    let depth = 0;
+    for (let i = braceAt; i < src.length; i++) {
+      if (src[i] === '{') depth++;
+      else if (src[i] === '}') {
+        depth--;
+        if (depth === 0) return { start: lineStart, end: i + 1 };
+      }
+    }
+    return null;
+  }
+
+  function replaceField(src, sections, key, value) {
+    let start = 0, end = src.length;
+    for (const sec of sections) {
+      const b = findBlock(src, sec, start);
+      if (!b || b.start >= end) return null;
+      start = b.start; end = b.end;
+    }
+    const text = src.slice(start, end);
+    const re = new RegExp('^([ \\t]*)' + escRe(key) + '[ \\t]*:[ \\t]*([^\\n]*)', 'm');
+    const m = re.exec(text);
+    if (!m) return null;
+
+    const lineStart = start + m.index;
+    const indent = m[1];
+    let valueStart = lineStart + m[0].indexOf(':') + 1;
+    while (valueStart < src.length && /[ \t]/.test(src[valueStart])) valueStart++;
+
+    let valueEnd = valueStart;
+    const first = src[valueStart];
+    if (first === '[' || first === '{') {
+      // 完整读取多行数组 / 对象，避免只替换首行
+      const open = first, close = first === '[' ? ']' : '}';
+      let depth = 0, quote = null, escaped = false;
+      for (let i = valueStart; i < src.length; i++) {
+        const ch = src[i];
+        if (quote) {
+          if (escaped) escaped = false;
+          else if (ch === '\\') escaped = true;
+          else if (ch === quote) quote = null;
+          continue;
+        }
+        if (ch === "'" || ch === '"' || ch === '`') { quote = ch; continue; }
+        if (ch === '/' && src[i + 1] === '/') {
+          while (i < src.length && src[i] !== '\n') i++;
+          continue;
+        }
+        if (ch === open) depth++;
+        else if (ch === close) {
+          depth--;
+          if (depth === 0) { valueEnd = i + 1; break; }
+        }
+      }
+      if (valueEnd === valueStart) return null;
+    } else {
+      let lineEnd = src.indexOf('\n', valueStart);
+      if (lineEnd < 0) lineEnd = src.length;
+      for (let i = valueStart; i < lineEnd; i++) {
+        if (src[i] === '/' && src[i + 1] === '/') { lineEnd = i; break; }
+      }
+      valueEnd = lineEnd;
+    }
+
+    let eol = src.indexOf('\n', valueEnd);
+    if (eol < 0) eol = src.length;
+    const tail = src.slice(valueEnd, eol);
+    const ci = tail.indexOf('//');
+    const comment = ci >= 0 ? ' ' + tail.slice(ci).trim() : '';
+    const newline = indent + key + ': ' + serialize(value) + ',' + comment;
+    return src.slice(0, lineStart) + newline + src.slice(eol);
+  }
+
+  function buildSource(values, original) {
+    if (!original) {
+      // 无法读取原始源码时，按完整结构生成一份新配置（无注释）
+      return '/**\n * 节奏方格探险 · 全局可调参数\n * 由网页版配置编辑器生成\n */\nwindow.GAME_CONFIG = '
+        + JSON.stringify(values, null, 2) + ';\n';
+    }
+    let out = original;
+    SCHEMA.forEach((group) => group.fields.forEach((f) => {
+      const val = getPath(values, f.path);
+      const sections = f.path.slice(0, -1);
+      const key = f.path[f.path.length - 1];
+      const next = replaceField(out, sections, key, val);
+      if (next != null) out = next;
+    }));
+    return out;
+  }
+
+  function setStatus(msg, kind) {
+    const el = $('status');
+    el.textContent = msg;
+    el.className = 'status' + (kind ? ' ' + kind : '');
+  }
+
+  function download(text) {
+    const blob = new Blob([text], { type: 'text/javascript;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'config.js';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function writeFile(text) {
+    if (fileHandle && fileHandle.createWritable) {
+      const w = await fileHandle.createWritable();
+      await w.write(text);
+      await w.close();
+      return 'handle';
+    }
+    if (window.showSaveFilePicker) {
+      try {
+        const h = await window.showSaveFilePicker({
+          suggestedName: 'config.js',
+          types: [{ description: 'JavaScript 配置文件', accept: { 'text/javascript': ['.js'], 'text/plain': ['.js'] } }]
+        });
+        const w = await h.createWritable();
+        await w.write(text);
+        await w.close();
+        fileHandle = h;
+        return 'handle';
+      } catch (e) {
+        if (e.name === 'AbortError') return 'abort';
+        throw e;
+      }
+    }
+    download(text);
+    return 'download';
+  }
+
+  async function loadSource() {
+    try {
+      const res = await fetch('config.js', { cache: 'no-store' });
+      if (res.ok) {
+        sourceText = await res.text();
+        setStatus('已读取 config.js，保存时会保留原有注释。也可以点「打开 config.js」绑定文件以便直接写回。', 'ok');
+        return;
+      }
+    } catch (e) { /* file:// 下可能不允许 fetch */ }
+    setStatus('浏览器无法直接读取 config.js 源码，保存时将生成一份新的配置文件。建议点「打开 config.js」选择原文件。', 'warn');
+  }
+
+  buildForm();
+  loadSource();
+
+  $('btnPick').addEventListener('click', async () => {
+    if (!window.showOpenFilePicker) {
+      alert('当前浏览器不支持直接选择本地文件，请手动下载配置后替换。');
+      return;
+    }
+    try {
+      const handles = await window.showOpenFilePicker({
+        multiple: false,
+        types: [{ description: 'JavaScript 配置文件', accept: { 'text/javascript': ['.js'], 'text/plain': ['.js'] } }]
+      });
+      fileHandle = handles[0];
+      const file = await fileHandle.getFile();
+      sourceText = await file.text();
+      setStatus('已绑定 ' + file.name + '，可直接保存到该文件。', 'ok');
+    } catch (e) {
+      if (e.name !== 'AbortError') alert('打开文件失败：' + e.message);
+    }
+  });
+
+  $('btnReset').addEventListener('click', () => {
+    SCHEMA.forEach((group) => group.fields.forEach((f) => {
+      const el = document.getElementById(fieldId(f));
+      const val = getPath(cfg, f.path);
+      if (f.type === 'bool') el.checked = !!val;
+      else el.value = displayValue(f, val);
+    }));
+    $('err').textContent = '';
+    setStatus('已恢复为页面加载时的配置值（未写入文件）。');
+  });
+
+  $('btnSave').addEventListener('click', async () => {
+    try {
+      $('err').textContent = '';
+      const values = collectValues();
+      const text = buildSource(values, sourceText);
+      const mode = await writeFile(text);
+      if (mode === 'abort') return;
+      if (mode === 'download') {
+        setStatus('已下载 config.js，请用它替换游戏目录里的原文件，然后刷新游戏。', 'warn');
+      } else {
+        sourceText = text;
+        setStatus('配置已保存，刷新游戏页面即可生效。', 'ok');
+      }
+    } catch (e) {
+      $('err').textContent = '保存失败：' + e.message;
+    }
+  });
+
+  // 调试入口：可在控制台生成配置文本，便于检查写回结果
+  window.__CONFIG_EDITOR__ = {
+    schema: SCHEMA,
+    collectValues: collectValues,
+    buildSource: buildSource,
+    setSource: (text) => { sourceText = text; },
+    getSource: () => sourceText
+  };
+})();
+</script>
+</body>
+</html>
